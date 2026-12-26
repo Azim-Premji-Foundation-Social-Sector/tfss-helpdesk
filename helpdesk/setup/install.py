@@ -150,10 +150,12 @@ def add_default_holiday_list():
         {
             "doctype": "HD Service Holiday List",
             "holiday_list_name": "Default",
-            "from_date": datetime.strptime(f"Jan 1 {datetime.now().year}", "%b %d %Y"),
+            "from_date": datetime.strptime(
+                f"Jan 1 {datetime.now().year}", "%b %d %Y"
+            ).date(),
             "to_date": datetime.strptime(
                 f"Jan 1 {datetime.now().year + 1}", "%b %d %Y"
-            ),
+            ).date(),
         }
     ).insert()
 
@@ -463,6 +465,9 @@ def add_default_agent_status():
 
 
 def add_fts_index():
+    if frappe.db.db_type != "mariadb":
+        return
+
     indexes = [
         {"table": "tabHD Ticket", "column": "subject", "index_name": "ft_subject"},
         {
