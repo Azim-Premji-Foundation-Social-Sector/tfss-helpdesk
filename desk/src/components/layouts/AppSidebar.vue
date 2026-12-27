@@ -14,9 +14,20 @@
       :class="{ '!bg-surface-base': mobile, '!transition-none': resizing }"
     >
       <div class="flex h-full flex-col p-2">
-        <BrandMenu :options="profileSettings" :is-collapsed="isCollapsed" />
+        <!-- On desktop the brand sits in the top navbar, above the sidebar. -->
+        <Teleport defer to="#navbar-brand" :disabled="mobile">
+          <BrandMenu
+            :options="profileSettings"
+            :is-collapsed="false"
+            :compact="!mobile"
+          />
+        </Teleport>
 
-        <ScrollArea class="mt-2 min-h-0 flex-1 -mx-2" viewport-class="px-2">
+        <ScrollArea
+          class="min-h-0 flex-1 -mx-2"
+          :class="mobile && 'mt-2'"
+          viewport-class="px-2"
+        >
           <template v-for="(section, index) in sections" :key="index">
             <SidebarLabel
               v-if="section.label"

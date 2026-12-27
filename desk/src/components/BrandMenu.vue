@@ -2,14 +2,15 @@
   <Dropdown :options="options" :match-trigger-width="!collapsed">
     <template #default="{ open }">
       <button
-        class="flex h-12 items-center rounded-5 py-2 duration-300 ease-in-out"
-        :class="
+        class="flex items-center rounded-5 py-2 duration-300 ease-in-out"
+        :class="[
+          compact ? 'h-9' : 'h-12',
           collapsed
             ? 'w-auto px-0'
             : open
             ? 'w-full px-2 bg-surface-base shadow-sm'
-            : 'w-full px-2 hover:bg-surface-gray-3'
-        "
+            : 'w-full px-2 hover:bg-surface-gray-3',
+        ]"
       >
         <Brand :logo="config.brandLogo" size="lg" class="shrink-0">
           <template #fallback>
@@ -66,6 +67,8 @@ const props = defineProps({
     type: Boolean,
     default: null,
   },
+  // In the desktop navbar: a shorter button.
+  compact: Boolean,
 });
 
 const sidebarStore = useSidebarStore();

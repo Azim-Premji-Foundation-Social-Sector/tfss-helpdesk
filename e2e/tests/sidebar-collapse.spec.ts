@@ -65,3 +65,29 @@ test.describe("sidebar collapse, hover and resize", () => {
       .toBeCloseTo(272, -1);
   });
 });
+
+test.describe("top navbar", () => {
+  test("the brand menu sits in the navbar, as wide as the open sidebar", async ({
+    page,
+  }) => {
+    await page.goto("/helpdesk/tickets");
+    const sidebar = page.locator("nav[data-slot=sidebar]");
+    const brand = page.locator("#navbar-brand");
+
+    await expect(brand.getByRole("button")).toBeVisible();
+    await expect(sidebar.locator("#navbar-brand")).toHaveCount(0);
+    await expect
+      .poll(async () => (await brand.boundingBox())!.width)
+      .toBeCloseTo((await sidebar.boundingBox())!.width, 0);
+
+    // The page's own header (breadcrumbs, actions) shares the bar
+    await expect(
+      page.locator("header:has(#navbar-brand) #app-header")
+    ).toContainText("Tickets");
+
+    await brand.getByRole("button").click();
+    await expect(
+      page.getByRole("menuitem", { name: "Settings" })
+    ).toBeVisible();
+  });
+});
