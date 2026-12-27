@@ -1,0 +1,92 @@
+# Runs Helpdesk's own server tests for the tfss-custom-* branches on GitHub-hosted runners,
+# reusing upstream's .github/helpers/install.sh so the bench setup follows Frappe's.
+name: TFSS Server Tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [tfss-custom-develop, tfss-custom-main]
+    paths-ignore:
+      - '**.js'
+      - '**.css'
+      - '**.md'
+      - '**.html'
+      - '**.csv'
+  push:
+    branches: [tfss-custom-develop, tfss-custom-main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tfss-server-tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Python Unit Tests (Frappe v16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      mysql:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: 'root'
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7
+
+      # The tfss-custom-* branches track Frappe's version-16 line.
+      - name: Pick Frappe branch
+        run: bash .github/helpers/frappe_branch.sh version-16
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Check for valid Python & Merge Conflicts
+        run: |
+          python -m compileall -q -f "${GITHUB_WORKSPACE}/helpdesk"
+          if grep -lr --exclude-dir=node_modules --exclude-dir=.git "^<<<<<<< " "${GITHUB_WORKSPACE}"
+            then echo "Found merge conflicts"
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          check-latest: true
+
+      - name: Install Yarn
+        run: npm install -g yarn
+
+      - name: Add to Hosts
+        run: echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
+
+      - name: Cache pip
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-v16-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-v16-
+            ${{ runner.os }}-pip-
+
+      - name: Install
+        run: bash ${GITHUB_WORKSPACE}/.github/helpers/install.sh
+
+      - name: Run Tests
+        run: cd ~/frappe-bench/ && bench --site test_site run-tests --app helpdesk
+        env:
+          CI_BUILD_ID: ${{ github.run_id }}
+
+      - name: Show bench output
+        if: ${{ always() }}
+        run: cat ~/frappe-bench/bench_start.log || true
