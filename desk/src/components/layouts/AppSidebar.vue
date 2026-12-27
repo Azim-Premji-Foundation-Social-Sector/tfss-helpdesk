@@ -1,10 +1,17 @@
 <template>
-  <div class="relative flex h-full shrink-0">
+  <div
+    ref="sidebarWrapper"
+    class="relative flex h-full shrink-0"
+    @pointerenter="onPointerEnter"
+    @pointerleave="onPointerLeave"
+  >
     <Sidebar
-      v-model:collapsed="collapsed"
+      :collapsed="isCollapsed"
+      :width="sidebarStore.expandedWidth"
+      :collapsed-width="sidebarStore.COLLAPSED_WIDTH"
       :collapsible="!mobile"
       class="peer/sidebar border-e border-outline-gray-1"
-      :class="{ '!bg-surface-base': mobile }"
+      :class="{ '!bg-surface-base': mobile, '!transition-none': resizing }"
     >
       <div class="flex h-full flex-col p-2">
         <BrandMenu :options="profileSettings" :is-collapsed="isCollapsed" />
@@ -99,11 +106,7 @@
         </div>
       </div>
     </Sidebar>
-    <SidebarEdge
-      v-if="!mobile"
-      :collapsed="isCollapsed"
-      @toggle="collapsed = !collapsed"
-    />
+    <SidebarEdge v-if="!mobile" @dragging="onDragging" />
   </div>
   <HDCommandPalette v-if="!mobile" />
   <ViewModal
@@ -135,7 +138,7 @@ import {
   SidebarLabel,
 } from "frappe-ui";
 import { storeToRefs } from "pinia";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRoute, useRouter } from "vue-router";
 import LucideBell from "~icons/lucide/bell";
@@ -167,13 +170,36 @@ const viewDialogConfig = ref({
   mode: "create",
 });
 
-const collapsed = computed({
-  get: () => !sidebarStore.isExpanded,
-  set: (value) => sidebarStore.toggleExpanded(!value),
-});
-
 // The mobile drawer is never collapsed.
-const isCollapsed = computed(() => collapsed.value && !props.mobile);
+const isCollapsed = computed(() => sidebarStore.isCollapsed && !props.mobile);
+const resizing = ref(false);
+const sidebarWrapper = ref<HTMLElement>();
+
+// As in Creche Reports: resting the mouse on the collapsed rail opens it, after a
+// short delay so a passing pointer doesn't flash it; leaving folds it back.
+const HOVER_DELAY_MS = 120;
+let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+function onPointerEnter(event: PointerEvent) {
+  if (props.mobile || event.pointerType !== "mouse" || sidebarStore.isExpanded)
+    return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => sidebarStore.setHovered(true), HOVER_DELAY_MS);
+}
+
+function onPointerLeave() {
+  clearTimeout(hoverTimer);
+  if (!resizing.value) sidebarStore.setHovered(false);
+}
+
+// A drag that ends outside the sidebar folds a hover-opened rail back.
+function onDragging(isDragging: boolean) {
+  resizing.value = isDragging;
+  if (!isDragging && !sidebarWrapper.value?.matches(":hover"))
+    sidebarStore.setHovered(false);
+}
+
+onBeforeUnmount(() => clearTimeout(hoverTimer));
 
 // Expanded/folded state of the collapsible view sections, keyed by label.
 const closedSections = ref(new Set<string>());
