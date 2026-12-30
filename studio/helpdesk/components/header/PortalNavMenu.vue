@@ -7,7 +7,7 @@
         class="-ms-2 flex h-8 min-w-0 max-w-[15rem] shrink-0 cursor-pointer items-center gap-2 rounded-5 px-2 transition-colors duration-300 ease-in-out"
         :class="open ? 'bg-surface-gray-3' : 'hover:bg-surface-gray-3'"
       >
-        <Brand :logo="logo" :name="brandName" compact />
+        <Brand :logo="logo" :name="name" compact />
         <Icon
           icon="lucide-chevron-down"
           class="size-4 shrink-0 text-ink-gray-5 transition-transform duration-200"
@@ -22,28 +22,19 @@
     :aria-label="name"
     class="flex h-8 min-w-0 max-w-[15rem] shrink-0 items-center gap-2"
   >
-    <Brand :logo="logo" :name="brandName" compact />
+    <Brand :logo="logo" :name="name" compact />
   </RouterLink>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { RouterLink } from "vue-router";
 import { Dropdown, Icon } from "frappe-ui";
 import { ROUTES } from "@helpdesk/shared/portalRoutes";
 import Brand from "./Brand.vue";
 
-const props = defineProps<{
+defineProps<{
   options?: unknown[];
   logo?: string;
   name?: string;
 }>();
-
-const route = useRoute();
-const brandName = computed(() =>
-  route.path.startsWith(ROUTES.ticketList) ||
-  route.path.startsWith(ROUTES.ticket(""))
-    ? ""
-    : props.name
-);
 </script>

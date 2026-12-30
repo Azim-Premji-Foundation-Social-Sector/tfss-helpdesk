@@ -1,9 +1,11 @@
 <template>
-  <div class="flex h-screen w-screen">
-    <Sidebar />
-    <div class="flex-1 flex flex-col h-full overflow-auto relative">
-      <AppHeader />
-      <slot />
+  <div class="flex h-screen w-screen flex-col">
+    <AppHeader />
+    <div class="flex min-h-0 flex-1">
+      <Sidebar />
+      <div class="flex-1 flex flex-col h-full overflow-auto relative">
+        <slot />
+      </div>
     </div>
     <Notifications />
   </div>

@@ -14,7 +14,11 @@
       :class="{ '!bg-surface-base': mobile, '!transition-none': resizing }"
     >
       <div class="flex h-full flex-col p-2">
-        <BrandMenu :options="profileSettings" :is-collapsed="isCollapsed" />
+        <BrandMenu
+          v-if="mobile"
+          :options="profileSettings ?? []"
+          :is-collapsed="false"
+        />
 
         <ScrollArea class="mt-2 min-h-0 flex-1 -mx-2" viewport-class="px-2">
           <template v-for="(section, index) in sections" :key="index">
@@ -148,7 +152,7 @@ import SidebarEdge from "./SidebarEdge.vue";
 import UserMenu from "./UserMenu.vue";
 
 const props = defineProps<{
-  profileSettings: any[];
+  profileSettings?: any[];
   userSettings: any[];
   mobile?: boolean;
 }>();

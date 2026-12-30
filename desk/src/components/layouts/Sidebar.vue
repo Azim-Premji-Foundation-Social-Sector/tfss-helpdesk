@@ -1,5 +1,5 @@
 <template>
-  <AppSidebar :profile-settings="profileSettings" :user-settings="userSettings">
+  <AppSidebar :user-settings="userSettings">
     <template #footer="{ isCollapsed }">
       <div class="flex flex-col gap-2" :class="isCollapsed && 'items-center'">
         <TrialBanner
@@ -49,7 +49,6 @@
 </template>
 
 <script setup lang="ts">
-import { FrappeCloudIcon } from "@/components/icons";
 import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
 import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
 import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
@@ -57,22 +56,15 @@ import AvailabilityDialog from "@/components/AvailabilityDialog.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
 import TrialFeedbackModal from "@/components/modals/TrialFeedbackModal.vue";
 import SettingsModal from "@/components/Settings/SettingsModal.vue";
-import {
-  confirmLoginToFrappeCloud,
-  isCloudSettingsAvailable,
-} from "@/composables/fc";
-import { useApps } from "@/composables/useApps";
 import { useAvailabilityMenu } from "@/composables/availabilityMenu";
 import { useBanners } from "@/composables/useBanners";
-import { useScreenSize } from "@/composables/screen";
+import { isCloudSettingsAvailable } from "@/composables/fc";
 import { useAuthStore } from "@/stores/auth";
 import { capture } from "@/telemetry";
-import { CUSTOMER_PORTAL_ROOT } from "@/utils";
 import { SidebarItem } from "frappe-ui";
 import { TrialBanner } from "@framework/ui";
 
-import { HelpIcon } from "frappe-ui/icons";
-import { computed, h, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useThemeMenuItem } from "@helpdesk/shared/themeMenu";
 import { useRouter } from "vue-router";
 import AppSidebar from "./AppSidebar.vue";
@@ -82,14 +74,10 @@ import { showShortcutsModal } from "./layoutSettings";
 
 import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { __ } from "@/translation";
-import LucideKeyboard from "~icons/lucide/keyboard";
 import {
-  openBillingSettings,
   setActiveSettingsTab,
   showSettingsModal,
 } from "../Settings/settingsModal";
-
-const { isMobileView } = useScreenSize();
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -102,69 +90,12 @@ const canSendTrialFeedback = computed(() => {
   return Boolean(trial) && trial.state !== "Ended" && authStore.isAdmin;
 });
 
-const { appsMenuOption } = useApps();
 const themeMenuItem = useThemeMenuItem();
 const showAvailabilityDialog = ref(false);
+const isFCSite = ref(window.is_fc_site);
 const { availabilityMenuItem } = useAvailabilityMenu(
   () => (showAvailabilityDialog.value = true)
 );
-
-const isFCSite = ref(window.is_fc_site);
-
-const helpMenuOption = computed(() => ({
-  label: __("Help"),
-  icon: HelpIcon,
-  submenu: [
-    {
-      label: __("Docs"),
-      icon: "lucide-book-open",
-      onClick: () => window.open("https://docs.frappe.io/helpdesk"),
-    },
-    {
-      label: __("Support"),
-      icon: "lucide-life-buoy",
-      onClick: () => window.open("https://t.me/frappedesk"),
-    },
-  ],
-}));
-
-const profileSettings = computed(() => [
-  {
-    group: __("App"),
-    hideLabel: true,
-    options: [
-      appsMenuOption.value,
-      {
-        label: __("Customer portal"),
-        icon: "lucide-users",
-        onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
-      },
-      isCloudSettingsAvailable()
-        ? {
-            label: __("Manage billing"),
-            icon: "lucide-credit-card",
-            onClick: openBillingSettings,
-          }
-        : {
-            label: __("Login to Frappe Cloud"),
-            icon: FrappeCloudIcon,
-            onClick: () => confirmLoginToFrappeCloud(),
-            condition: () => !isMobileView.value && window.is_fc_site,
-          },
-      {
-        label: __("Shortcuts"),
-        icon: h(LucideKeyboard),
-        onClick: () => (showShortcutsModal.value = true),
-      },
-      {
-        label: __("Settings"),
-        icon: "lucide-settings",
-        onClick: () => (showSettingsModal.value = true),
-      },
-    ],
-  },
-  { group: __("Help"), hideLabel: true, options: [helpMenuOption.value] },
-]);
 
 const userSettings = computed(() => [
   {
