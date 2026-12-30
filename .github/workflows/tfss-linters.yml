@@ -70,9 +70,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # black 22.6 and flake8-bugbear, pinned in .pre-commit-config.yaml, crash on 3.14
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: '3.12'
           cache: pip
       # Only the files this PR changes, as in tfss-project-management.
       - uses: pre-commit/action@v3.0.1
