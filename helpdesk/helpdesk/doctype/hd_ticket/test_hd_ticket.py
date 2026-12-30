@@ -2923,10 +2923,11 @@ class TestEmailRecipientsStayWithAgents(IntegrationTestCase):
         )
         return [row["data"] for row in result["activities"]]
 
-    def test_a_customer_gets_no_recipients(self) -> None:
+    def test_a_customer_sees_only_themselves_on_an_agent_email(self) -> None:
         frappe.set_user(self.customer)
         for email in self.timeline_emails():
-            self.assertFalse({"to", "cc", "bcc"} & email.keys())
+            self.assertFalse({"cc", "bcc"} & email.keys())
+            self.assertEqual(email["to"], self.customer)
         for communication in get_communications(self.ticket.name):
             self.assertFalse({"recipients", "cc", "bcc"} & communication.keys())
 

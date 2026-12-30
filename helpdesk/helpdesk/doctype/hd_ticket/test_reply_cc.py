@@ -29,6 +29,7 @@ class TestReplyCc(IntegrationTestCase):
                 "doctype": "Communication",
                 "communication_type": "Communication",
                 "sent_or_received": "Received",
+                "subject": "Re: Reply Cc",
                 "sender": requester,
                 "cc": f"{requester}, colleague@example.com, {agent.name}",
                 "reference_doctype": "HD Ticket",
