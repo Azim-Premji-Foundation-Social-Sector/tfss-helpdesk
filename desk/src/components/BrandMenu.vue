@@ -2,7 +2,7 @@
   <Dropdown :options="options" :match-trigger-width="!collapsed">
     <template #default="{ open }">
       <button
-        class="flex h-12 items-center rounded-5 py-2 duration-300 ease-in-out"
+        class="flex h-12 items-center rounded-5 py-1.5 duration-300 ease-in-out"
         :class="
           collapsed
             ? 'w-auto px-0'
@@ -11,11 +11,12 @@
             : 'w-full px-2 hover:bg-surface-gray-3'
         "
       >
-        <Brand :logo="config.brandLogo" size="lg" class="shrink-0">
-          <template #fallback>
-            <HDLogo class="size-8 shrink-0 rounded-4" />
-          </template>
-        </Brand>
+        <img
+          :src="logo"
+          alt=""
+          aria-hidden="true"
+          class="h-9 max-w-[7rem] shrink-0 object-contain object-left"
+        />
         <div
           class="flex flex-1 flex-col text-start duration-300 ease-in-out overflow-hidden rtl:items-start pe-2"
           :class="
@@ -48,10 +49,11 @@
 
 <script setup lang="ts">
 import LucideChevronDown from "~icons/lucide/chevron-down";
-import HDLogo from "@/assets/logos/HDLogo.vue";
-import Brand from "../../../studio/helpdesk/components/header/Brand.vue";
+import apfLogoDark from "@/assets/logos/apf-logo-dark.png";
+import apfLogoLight from "@/assets/logos/apf-logo-light.png";
 import { useConfigStore } from "@/stores/config";
 import { useSidebarStore } from "@/stores/sidebar";
+import { dataTheme } from "@/utils";
 import { Dropdown } from "frappe-ui";
 import { computed } from "vue";
 
@@ -69,6 +71,13 @@ const props = defineProps({
 });
 
 const sidebarStore = useSidebarStore();
+
+// As in the Budget app: the full APF lockup unless HD Settings sets a logo.
+const logo = computed(
+  () =>
+    config.brandLogo ||
+    (dataTheme.value === "dark" ? apfLogoDark : apfLogoLight)
+);
 
 const collapsed = computed(() => props.isCollapsed ?? !sidebarStore.isExpanded);
 </script>

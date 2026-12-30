@@ -37,6 +37,6 @@ const props = withDefaults(
 const logoClass = computed(() =>
   props.size === "lg"
     ? "size-8 object-cover"
-    : "size-6 rounded-2 object-contain"
+    : "h-7 w-auto max-w-[8rem] object-contain object-left"
 );
 </script>
