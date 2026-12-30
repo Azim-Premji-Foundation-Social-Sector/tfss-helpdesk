@@ -14,6 +14,7 @@ from helpdesk.api.doc import handle_at_me_support
 from helpdesk.api.ticket_analytics import user_ids
 from helpdesk.helpdesk.doctype.hd_form_script.hd_form_script import get_form_script
 from helpdesk.helpdesk.doctype.hd_settings.helpers import get_rendered_banner_msg
+from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import validate_copy_addresses
 from helpdesk.helpdesk.doctype.hd_ticket.ticket_origin import TICKET_ORIGIN_FIELDS
 from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
@@ -27,7 +28,13 @@ TIMELINE_FIELDS = ("status",)
 # far above anyone filling the form by hand; per user, since an office shares one IP
 @rate_limit(limit=300, seconds=60, user_based=True)
 # flake8: noqa
-def new(doc: dict, attachments: list[dict] = [], origin: dict | None = None):
+def new(
+    doc: dict,
+    attachments: list[dict] = [],
+    origin: dict | None = None,
+    cc: list[str] | None = None,
+    bcc: list[str] | None = None,
+):
     _validate_attachments(attachments)
     doc["doctype"] = "HD Ticket"
     doc["source"] = "Portal"
@@ -36,6 +43,8 @@ def new(doc: dict, attachments: list[dict] = [], origin: dict | None = None):
     d = frappe.get_doc(doc)
     # only the portal sends an origin
     d.flags.ticket_origin = origin
+    d.flags.cc = validate_copy_addresses(cc, _("CC"))
+    d.flags.bcc = validate_copy_addresses(bcc, _("BCC"))
     d.insert()
     return TicketFields().strip_hidden_fields(d.as_dict())
 

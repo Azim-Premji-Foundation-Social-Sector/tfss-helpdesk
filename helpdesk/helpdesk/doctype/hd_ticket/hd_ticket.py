@@ -24,6 +24,7 @@ from frappe.utils import (
     get_user_display_id,
     getdate,
     now_datetime,
+    validate_email_address,
 )
 from frappe.utils.html_utils import sanitize_html
 from pypika.functions import Count
@@ -220,8 +221,13 @@ class HDTicket(Document, CustomerEditController):
 
         # a WhatsApp ticket's first message lives in its WhatsApp thread
         if self.get("description") and self.source != "WhatsApp":
-            self.create_communication_via_contact(self.description, new_ticket=True)
+            communication = self.create_communication_via_contact(
+                self.description, new_ticket=True
+            )
             self.handle_inline_media_new_ticket()
+            if self.flags.cc or self.flags.bcc:
+                # sent in on_change, once the assignment rule has picked the agent
+                self.flags.copy_communication = communication
         # after the first message, so its tag row follows that message in the timeline
         self.tag_first_ticket()
 
@@ -902,13 +908,21 @@ class HDTicket(Document, CustomerEditController):
         message: str,
         attachments: list[dict] | None = None,
         new_ticket: bool = False,
+        cc: list[str] | None = None,
+        bcc: list[str] | None = None,
     ):
         """Post a customer reply on the ticket from the session user.
         Unless `new_ticket`, reopens the ticket and, if HD Settings says so, emails
         the assigned agents. `attachments` are File records (`name`) the caller
-        uploaded; they move onto the reply."""
+        uploaded; they move onto the reply. The message keeps its CC and BCC, so
+        agents can reply all; a reply emails them a copy at once, a new ticket once
+        it is assigned. A new ticket's CC and BCC come in `flags`. Returns the
+        Communication name."""
         if not new_ticket and self.source == "WhatsApp":
             frappe.throw(_("Reply to this ticket on WhatsApp."), frappe.PermissionError)
+        if not new_ticket:
+            self.flags.cc = validate_copy_addresses(cc, _("CC"))
+            self.flags.bcc = validate_copy_addresses(bcc, _("BCC"))
         if not new_ticket and frappe.db.get_single_value(
             "HD Settings", "enable_reply_email_to_agent"
         ):
@@ -933,17 +947,26 @@ class HDTicket(Document, CustomerEditController):
         c.status = "Linked"
         c.reference_doctype = "HD Ticket"
         c.reference_name = self.name
+        c.cc = ", ".join(self.flags.cc or [])
+        c.bcc = ", ".join(self.flags.bcc or [])
         c.ignore_permissions = True
         c.ignore_mandatory = True
         c.save(ignore_permissions=True)
         if not new_ticket:
             capture_customer_event("customer_replied")
 
-        _attachments = self.get("attachments") or attachments or []
-        if not len(_attachments):
+        self.move_files_to_message(c, self.get("attachments") or attachments or [])
+        if not new_ticket and (self.flags.cc or self.flags.bcc):
+            self.send_copy(c.name, message, is_reply=True)
+        return c.name
+
+    def move_files_to_message(self, c, attachments: list[dict]):
+        """Attach the session user's uploaded `attachments` to the message `c` and
+        to this ticket."""
+        if not attachments:
             return
         QBFile = frappe.qb.DocType("File")
-        condition_name = [QBFile.name == i["name"] for i in _attachments]
+        condition_name = [QBFile.name == i["name"] for i in attachments]
         unattached_or_this_ticket = (
             QBFile.attached_to_name.isnull()
             | (QBFile.attached_to_name == "")
@@ -966,6 +989,100 @@ class HDTicket(Document, CustomerEditController):
         )
         for url in file_urls:
             self.attach_file_with_doc("HD Ticket", self.name, url)
+
+    def on_change(self):
+        if communication := self.flags.pop("copy_communication", None):
+            self.send_copy(communication, self.description)
+
+    def send_copy(self, communication: str, message: str, is_reply: bool = False):
+        """Email a message to the ticket's assigned agents (with none, the requester),
+        copying the requester and the CC and BCC in `flags`. Those who can open the
+        ticket get a link to it; the rest get a separate mail without one. The linked
+        mail's id goes on the message, so agent replies thread under it."""
+        if self.skip_email_workflow():
+            return
+        if not (sender := self.sender_email()):
+            frappe.throw(
+                _("Unable to send email. Please setup default outgoing email account.")
+            )
+        agents = self.get_assigned_agents() or []
+        to = list(get_email_addresses(agent.name for agent in agents))
+        requester = [self.raised_by] if to else []
+        to = to or [self.raised_by]
+        cc, cc_without_access = self.split_by_ticket_access(self.flags.cc)
+        bcc, bcc_without_access = self.split_by_ticket_access(self.flags.bcc)
+        mail = frappe._dict(
+            sender=sender.email_id,
+            message=message,
+            is_reply=is_reply,
+            in_reply_to=self._last_threadable_communication() if is_reply else None,
+        )
+
+        cc = list(dict.fromkeys([*requester, *cc]))
+        message_id = self.send_copy_email(mail, to, cc, bcc, with_link=True)
+        if cc_without_access or bcc_without_access:
+            self.send_copy_email(
+                mail, cc_without_access, [], bcc_without_access, with_link=False
+            )
+        frappe.db.set_value(
+            "Communication",
+            communication,
+            {"message_id": message_id, "recipients": ", ".join(to)},
+        )
+
+    def split_by_ticket_access(self, emails: list[str]) -> tuple[list[str], list[str]]:
+        """`emails` split into those of enabled users who may open this ticket, and
+        the rest."""
+        with_access, without_access = [], []
+        for email in emails:
+            user = get_user_by_email(email)
+            allowed = (
+                user
+                and frappe.db.get_value("User", user, "enabled")
+                and frappe.has_permission(
+                    "HD Ticket", "read", doc=self, user=user, throw=False
+                )
+            )
+            (with_access if allowed else without_access).append(email)
+        return with_access, without_access
+
+    def send_copy_email(
+        self, mail, to: list[str], cc: list[str], bcc: list[str], with_link: bool
+    ) -> str:
+        """Send one copy of `mail` (`sender`, `message`, `is_reply`, `in_reply_to`)
+        and return its message id. The `#` in the subject files a reply on this
+        ticket even without In-Reply-To."""
+        message_id = get_string_between("<", get_message_id(), ">")
+        author = frappe.utils.escape_html(frappe.utils.get_fullname())
+        intro = (
+            _("{0} replied on ticket #{1} and copied you.")
+            if mail.is_reply
+            else _("{0} raised ticket #{1} and copied you.")
+        ).format(author, self.name)
+        link = ""
+        if with_link:
+            # the desk sends a customer on to their portal page
+            url = get_url(f"/helpdesk/tickets/{self.name}")
+            label = _("Open ticket #{0} in Helpdesk").format(self.name)
+            link = f'<p><a href="{url}">{label}</a></p>'
+        footer = _("Reply to this email to add to the ticket.")
+        subject = self.get_reply_subject(mail.in_reply_to)
+        frappe.sendmail(
+            recipients=to,
+            cc=cc,
+            bcc=bcc,
+            sender=mail.sender,
+            reply_to=mail.sender,
+            subject=f"{subject} (#{self.name})",
+            message=f"<p>{intro}</p>{link}<hr>{mail.message}<hr><p>{footer}</p>",
+            reference_doctype="HD Ticket",
+            reference_name=self.name,
+            expose_recipients="header",
+            in_reply_to=mail.in_reply_to,
+            message_id=message_id,
+            now=self.instantly_send_email(),
+        )
+        return message_id
 
     def handle_inline_media_new_ticket(self):
         soup = BeautifulSoup(self.description, "html.parser")
@@ -1776,3 +1893,26 @@ def update_sla_status_in_ticket():
             )
             continue
         frappe.db.commit()  # nosemgrep
+
+
+MAX_COPY_ADDRESSES = 10
+
+
+def validate_copy_addresses(addresses: list[str] | None, label: str) -> list[str]:
+    """Unique, valid CC or BCC addresses, at most `MAX_COPY_ADDRESSES`."""
+    emails = list(dict.fromkeys(a.strip() for a in addresses or [] if a.strip()))
+    if len(emails) > MAX_COPY_ADDRESSES:
+        frappe.throw(
+            _("{0} can have at most {1} addresses").format(label, MAX_COPY_ADDRESSES)
+        )
+    for email in emails:
+        # one address per entry: a separator would smuggle in more
+        has_separator = any(char in email for char in ",;\r\n")
+        if has_separator or not validate_email_address(email):
+            frappe.throw(
+                _("{0} is not a valid email address").format(
+                    frappe.utils.escape_html(email)
+                ),
+                frappe.InvalidEmailAddressError,
+            )
+    return emails
