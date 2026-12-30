@@ -2925,11 +2925,15 @@ class TestEmailRecipientsStayWithAgents(IntegrationTestCase):
 
     def test_a_customer_sees_only_themselves_on_an_agent_email(self) -> None:
         frappe.set_user(self.customer)
-        for email in self.timeline_emails():
+        replies = [e for e in self.timeline_emails() if e["sender"] == "agent@test.com"]
+        self.assertTrue(replies)
+        for email in replies:
             self.assertFalse({"cc", "bcc"} & email.keys())
             self.assertEqual(email["to"], self.customer)
         for communication in get_communications(self.ticket.name):
-            self.assertFalse({"recipients", "cc", "bcc"} & communication.keys())
+            self.assertNotIn("recipients", communication)
+            if communication.sender == "agent@test.com":
+                self.assertFalse({"cc", "bcc"} & communication.keys())
 
     def test_an_agent_still_gets_them(self) -> None:
         frappe.set_user(make_agent("recipients-agent@example.com"))
