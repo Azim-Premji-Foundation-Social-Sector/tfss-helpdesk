@@ -210,10 +210,11 @@ def get_communications(ticket: str):
     )
     for c in communications:
         if not viewer_is_agent:
-            # portal never shows recipients, so don't send them
+            # the portal shows a customer only the Cc and Bcc they chose themselves
             c.pop("recipients")
-            c.pop("cc")
-            c.pop("bcc")
+            if c.author_id != frappe.session.user:
+                c.pop("cc")
+                c.pop("bcc")
         c.attachments = attachments.get(c.name, [])
         c.user = get_user_info_for_avatar(c.author_id)
         # by author role: agents may reply from the portal
