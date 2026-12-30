@@ -36,6 +36,12 @@ export function useTicketDetails(ticket, thread, statusChanges) {
     [
       // Always shown when set, whatever the template says.
       { label: __('Priority'), value: data.value.priority, isPriority: true },
+      {
+        label: __('Assigned to'),
+        value: (data.value.assigned_agents || []).map((agent) => agent.full_name).join(', '),
+        isAgent: true,
+        image: data.value.assigned_agents?.[0]?.image || '',
+      },
       { label: __('Customer'), value: data.value.customer, isCustomer: true, image: data.value.customer_image || '' },
       { label: __('Team'), value: data.value.agent_group },
       ...templateFields(),
