@@ -6,7 +6,13 @@ from bs4 import BeautifulSoup
 from frappe import _
 from frappe.model.document import get_controller
 from frappe.rate_limiter import rate_limit
-from frappe.utils import get_email_address, get_user_info_for_avatar, now_datetime
+from frappe.utils import (
+    get_email_address,
+    get_user_info_for_avatar,
+    now_datetime,
+    parse_addr,
+    split_emails,
+)
 from frappe.utils.caching import redis_cache
 from pypika import Order
 
@@ -123,9 +129,12 @@ def get_one(name: str):
     )
     contact = contact[0] if contact else contact_from_email(ticket.raised_by)
 
+    agent_emails = [agent.name for agent in doc.get_assigned_agents() or []]
+    communications = get_communications(name)
+
     return {
         **ticket,
-        "communications": get_communications(name),
+        "communications": communications,
         # when, not who: customers can't read assignees; cancelled rows count
         "assigned_on": frappe.db.get_value(
             "ToDo",
@@ -133,6 +142,13 @@ def get_one(name: str):
             "creation",
             order_by="creation asc",
         ),
+        # the reply composer's To: names and pictures only, never addresses
+        "assigned_agents": frappe.get_all(
+            "User",
+            filters={"name": ["in", agent_emails]},
+            fields=["full_name", "user_image as image"],
+        ),
+        "reply_cc": get_reply_cc(communications, agent_emails),
         "contact": contact,
         # `customer` is already readable here; customers can't read HD Customer
         "customer_image": ticket.get("customer")
@@ -169,6 +185,34 @@ def get_assignee(_assign: str):
     if not j or len(j) < 1:
         return
     return get_user_info_for_avatar(j.pop())
+
+
+def get_reply_cc(communications: list[dict], exclude: list[str]) -> list[str]:
+    """The Cc of the latest email that shows one, minus `exclude`, who are already To."""
+    latest = next((c.get("cc") for c in reversed(communications) if c.get("cc")), "")
+    return [email for email in split_emails(latest) if email not in exclude]
+
+
+@frappe.whitelist()
+def get_desk_reply_cc(name: str) -> list[str]:
+    """The desk composer's default Cc: the ticket's latest, minus the replying
+    agent and the requester, who is To."""
+    frappe.has_permission("HD Ticket", "read", name, throw=True)
+    communications = frappe.get_all(
+        "Communication",
+        filters={
+            "reference_doctype": "HD Ticket",
+            "reference_name": name,
+            "cc": ["is", "set"],
+        },
+        fields=["cc"],
+        order_by="creation desc",
+        limit=1,
+    )
+    raised_by = parse_addr(frappe.db.get_value("HD Ticket", name, "raised_by") or "")[1]
+    return get_reply_cc(
+        communications, [frappe.session.user, get_email_address(), raised_by]
+    )
 
 
 def get_communications(ticket: str):
