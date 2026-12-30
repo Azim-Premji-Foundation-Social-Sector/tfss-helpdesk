@@ -3,6 +3,7 @@ import LucideBookOpen from "~icons/lucide/book-open";
 import LucideUsers from "~icons/lucide/users";
 import LucideTicket from "~icons/lucide/ticket";
 import LucideLayoutDashboard from "~icons/lucide/layout-dashboard";
+import LucideActivity from "~icons/lucide/activity";
 import { OrganizationsIcon } from "../icons";
 import PhoneIcon from "../icons/PhoneIcon.vue";
 import LucideHome from "~icons/lucide/home";
@@ -24,6 +25,11 @@ export const agentPortalSidebarOptions = [
     label: __("Dashboard"),
     icon: LucideLayoutDashboard,
     to: "Dashboard"
+  },
+  {
+    label: __("TFSS Dashboard"),
+    icon: LucideActivity,
+    to: "TfssDashboard",
   },
   {
     label: __("Tickets"),

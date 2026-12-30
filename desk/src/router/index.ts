@@ -132,6 +132,11 @@ const portalRoutes = [
     component: () => import("@/pages/dashboard/Dashboard.vue"),
   },
   {
+    path: "/tfss-dashboard",
+    name: "TfssDashboard",
+    component: () => import("@/pages/tfss-dashboard/TfssDashboard.vue"),
+  },
+  {
     path: "/call-logs",
     name: "CallLogs",
     component: () => import("@/pages/call-logs/CallLogs.vue"),
