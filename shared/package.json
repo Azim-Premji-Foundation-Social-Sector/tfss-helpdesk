@@ -35,7 +35,9 @@
 		"./ArticleIcon.vue": "./src/ArticleIcon.vue",
 		"./OrganizationsIcon.vue": "./src/OrganizationsIcon.vue",
 		"./settings/*": "./src/settings/*",
-		"./whatsapp/format": "./src/whatsapp/format.ts"
+		"./whatsapp/format": "./src/whatsapp/format.ts",
+		"./composer/PopOutIcon.vue": "./src/composer/PopOutIcon.vue",
+		"./composer/useModeTransition": "./src/composer/useModeTransition.ts"
 	},
 	"peerDependencies": {
 		"@tiptap/core": "*",

@@ -311,7 +311,7 @@ import {
   searchRecipients,
   toRecipientList,
 } from "./recipients";
-import PopOutIcon from "./PopOutIcon.vue";
+import PopOutIcon from "@helpdesk/shared/composer/PopOutIcon.vue";
 import { useComposerDrafts } from "./useComposerDrafts";
 import { useComposerSend } from "./useComposerSend";
 import { useComposerWindow } from "./useComposerWindow";
