@@ -1,12 +1,14 @@
 import frappe
 from frappe import _
 from frappe.desk.form import activity, load
+from frappe.utils import get_email_address, parse_addr, split_emails
 from frappe.utils.user import is_website_user
 
 from helpdesk.utils import is_agent
 
 # Who else an email went to; a customer never sees it, so the response must not carry it.
 RECIPIENT_FIELDS = ("to", "cc", "bcc")
+OWN_RECIPIENT_FIELDS = ("cc", "bcc")
 
 
 @frappe.whitelist()
@@ -30,13 +32,30 @@ def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict
 
 
 def strip_recipients(doctype: str, result: dict) -> dict:
+    """Drop email recipients for customers. Their own emails keep the Cc and Bcc
+    they chose; others show the customer alone as To, if it reached them."""
     if doctype != "HD Ticket" or is_agent():
         return result
+    viewer = {frappe.session.user, get_email_address()}
     for row in result["activities"]:
-        if row["type"] == "email":
-            for field in RECIPIENT_FIELDS:
-                row["data"].pop(field, None)
+        if row["type"] != "email":
+            continue
+        data = row["data"]
+        own = row.get("author", {}).get("email") in viewer
+        reached = viewer & email_addresses(data.get("to"), data.get("cc"))
+        for field in RECIPIENT_FIELDS:
+            if not (own and field in OWN_RECIPIENT_FIELDS):
+                data.pop(field, None)
+        if not own and reached:
+            data["to"] = get_email_address()
     return result
+
+
+def email_addresses(*fields: str | None) -> set[str]:
+    """Bare addresses in comma-separated recipient fields."""
+    return {
+        parse_addr(entry)[1] for field in fields for entry in split_emails(field or "")
+    }
 
 
 # The desk form loaders send docinfo (recipients, assignments, versions); customers have no desk form.
