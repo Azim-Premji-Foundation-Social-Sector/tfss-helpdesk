@@ -3,7 +3,7 @@ import { onClickOutside, useEventListener } from "@vueuse/core";
 import type { WindowMode } from "frappe-ui/experimental";
 import { computed, nextTick, ref, watch, type Ref } from "vue";
 import { useDockedResize } from "./useDockedResize";
-import { useModeTransition } from "./useModeTransition";
+import { useModeTransition } from "@helpdesk/shared/composer/useModeTransition";
 
 const WINDOW_STORAGE_KEY = "composerWindow";
 

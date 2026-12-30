@@ -105,6 +105,13 @@
              ],
              "componentId": "ActivityTimeline-ticket-thread",
              "componentName": "PortalTicketThread",
+             "componentEvents": {
+              "reply": {
+               "action": "Run Script",
+               "event": "reply",
+               "script": "replyTo(eventArgs[0])"
+              }
+             },
              "componentProps": {
               "communications": "{{ ticket.data && ticket.data.communications }}",
               "extraActivities": "{{ timelineEvents }}",
@@ -145,6 +152,11 @@
              "componentName": "PortalReplyComposer",
              "componentProps": {
               "avatar": "{{ { image: settingsUser.image, label: settingsUser.full_name } }}",
+              "cc": {
+               "$type": "variable",
+               "name": "composerCc"
+              },
+              "agents": "{{ ticket.data && ticket.data.assigned_agents }}",
               "modelValue": {
                "$type": "variable",
                "name": "reply"
@@ -382,6 +394,19 @@
                     "size": "xs"
                    },
                    "visibilityCondition": "{{ dataItem.isCustomer }}"
+                  },
+                  {
+                   "classes": [
+                    "shrink-0"
+                   ],
+                   "componentId": "Avatar-ticket-basics-agent",
+                   "componentName": "Avatar",
+                   "componentProps": {
+                    "image": "{{ dataItem.image }}",
+                    "label": "{{ dataItem.value }}",
+                    "size": "xs"
+                   },
+                   "visibilityCondition": "{{ dataItem.isAgent }}"
                   },
                   {
                    "classes": [

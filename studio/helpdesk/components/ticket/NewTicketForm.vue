@@ -10,16 +10,10 @@
         v-html="about"
       />
       <div class="flex w-full flex-col gap-2">
-        <FormControl
-          v-model="subject"
-          class="w-full"
-          type="text"
-          size="sm"
-          variant="subtle"
-          maxlength="140"
-          required
-          :label="__('Subject')"
-          :placeholder="__('A short description')"
+        <TicketSubjectField
+          v-model:subject="subject"
+          v-model:cc="cc"
+          v-model:bcc="bcc"
         />
         <PortalRelatedArticles
           v-if="suggestArticles"
@@ -29,6 +23,7 @@
       <div class="flex w-full flex-col">
         <span class="mb-1.5 block text-p-sm text-ink-gray-5">
           {{ __("Description") }}
+          <span class="ms-0.5 text-ink-red-6" aria-hidden="true">*</span>
         </span>
         <Editor
           v-model="description"
@@ -67,13 +62,6 @@
         :disabled="uploading > 0"
         @click="createTicket"
       />
-      <p
-        v-if="triedSubmit && missingFields.length"
-        role="alert"
-        class="mt-2 text-p-sm text-ink-red-6"
-      >
-        {{ __("Required: {0}", missingFields.join(", ")) }}
-      </p>
     </div>
   </div>
   <PortalSkeleton v-else variant="form" :count="skeletonFieldCount" />
@@ -82,13 +70,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import {
-  Button,
-  FormControl,
-  call,
-  createResource,
-  useFileUpload,
-} from "frappe-ui";
+import { Button, call, createResource, toast, useFileUpload } from "frappe-ui";
 import {
   AlignCenter,
   AlignLeft,
@@ -135,6 +117,7 @@ import ApiOptionsField from "./ApiOptionsField.vue";
 import PortalSkeleton from "../ui/PortalSkeleton.vue";
 import PortalRelatedArticles from "../knowledge_base/PortalRelatedArticles.vue";
 import PortalAttachments from "./PortalAttachments.vue";
+import TicketSubjectField from "./TicketSubjectField.vue";
 import { useArticleSearch } from "../../composables/useArticleSearch";
 import { useRememberedCount } from "../../composables/useRememberedCount";
 import { getPriority, loadPriorities } from "../../stores/ticketMeta";
@@ -201,6 +184,8 @@ const router = useRouter();
 const subject = ref(props.initialSubject);
 const description = ref("");
 const attachments = ref([]);
+const cc = ref<string[]>([]);
+const bcc = ref<string[]>([]);
 const isCreating = ref(false);
 const uploading = ref(0);
 
@@ -327,9 +312,6 @@ const missingFields = computed(() => [
     .map((row) => __(row.label)),
 ]);
 
-// Shown once a submit is tried, then kept live as fields fill.
-const triedSubmit = ref(false);
-
 // Links keep `target` so they never navigate away from a half-filled form.
 const about = computed(() => {
   const body = DOMPurify.sanitize(template.data?.about || "", {
@@ -438,8 +420,11 @@ function uploadInline(file: File, options = {}) {
 }
 
 function createTicket() {
-  triedSubmit.value = true;
-  if (missingFields.value.length || uploading.value || isCreating.value) return;
+  if (missingFields.value.length) {
+    toast.error(__("Required: {0}", missingFields.value.join(", ")));
+    return;
+  }
+  if (uploading.value || isCreating.value) return;
   return runAction(
     async () => {
       // call(), not a resource: the desk's resource error handler toasts again.
@@ -454,6 +439,8 @@ function createTicket() {
           uploadedByUrl.get(file.file_url)
         ),
         origin: props.origin,
+        cc: cc.value,
+        bcc: bcc.value,
       });
       created = true;
       emit("created", ticket);

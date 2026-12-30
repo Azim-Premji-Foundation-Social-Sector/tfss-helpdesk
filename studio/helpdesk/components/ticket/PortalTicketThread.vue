@@ -17,6 +17,7 @@
     :version="version"
     :authors="isChat ? authors : null"
     :reserve="reserve"
+    @reply="emit('reply', $event)"
   />
 </template>
 
@@ -30,12 +31,17 @@ import {
   watch,
   type PropType,
 } from "vue";
-import { dayjs } from "frappe-ui";
+import { Button, dayjs } from "frappe-ui";
 import {
   ActivityTimeline,
+  EmailItem,
   useActivityTimeline,
 } from "@framework/ui/components/ActivityTimeline";
+import LucideReply from "~icons/lucide/reply";
+import LucideReplyAll from "~icons/lucide/reply-all";
+import { __ } from "@helpdesk/shared/translation";
 import { plainTextToHtml } from "@helpdesk/shared/utils";
+import { splitEmails } from "@app/composables/useReplyComposer";
 import { useSession } from "@app/stores/session";
 import { conversationLayout } from "@app/stores/settings";
 import { useChatRows } from "@app/composables/useChatRows";
@@ -68,6 +74,9 @@ const props = defineProps<{
   locked?: boolean;
 }>();
 
+// The Cc to reply with: none for Reply, the email's own for Reply all.
+const emit = defineEmits<{ reply: [cc: string[]] }>();
+
 const isChat = computed(() => conversationLayout.value === "chat");
 const session = useSession();
 
@@ -98,7 +107,8 @@ const TicketEmails = defineComponent({
     },
     reserve: { type: Number, default: 0 },
   },
-  setup(props) {
+  emits: ["reply"],
+  setup(props, { emit }) {
     const { activities, loading, paginate, reload } = useActivityTimeline(
       "HD Ticket",
       props.ticket,
@@ -108,7 +118,8 @@ const TicketEmails = defineComponent({
       () => props.version,
       (_, before) => before && reload()
     );
-    // Customers never see other recipients.
+    // The server sends a customer the Cc and Bcc of their own emails, and
+    // only themselves as the To of the others; their own went to the team.
     const rows = computed(() => {
       // Wait for emails so a close never shows alone.
       if (loading.value && !activities.value.length) return [];
@@ -118,9 +129,10 @@ const TicketEmails = defineComponent({
           data: {
             ...row.data,
             content: plainTextToHtml(row.data.content),
-            to: "",
-            cc: "",
-            bcc: "",
+            to:
+              row.author?.email === session.userEmail
+                ? __("Support team")
+                : row.data.to,
           },
         })),
         ...props.extraActivities.filter(isLoaded),
@@ -193,6 +205,32 @@ const TicketEmails = defineComponent({
       { flush: "post" }
     );
 
+    // As in the agent view: no subject, with Reply and Reply all.
+    function emailItem(activity: Row) {
+      const cc = splitEmails(activity.data.cc);
+      const action = (label: string, icon: unknown, replyCc: string[]) =>
+        h(
+          Button,
+          {
+            variant: "ghost",
+            tooltip: label,
+            "aria-label": label,
+            onClick: () => emit("reply", replyCc),
+          },
+          { icon: () => h(icon, { class: "size-4 text-ink-gray-7" }) }
+        );
+      return h(
+        EmailItem,
+        { email: activity, hideSubject: true },
+        {
+          actions: () => [
+            action(__("Reply"), LucideReply, []),
+            cc.length && action(__("Reply all"), LucideReplyAll, cc),
+          ],
+        }
+      );
+    }
+
     // Fade in only after a first load that showed nothing.
     const isFirstLoad = computed(
       () => loading.value && !activities.value.length
@@ -238,11 +276,15 @@ const TicketEmails = defineComponent({
             ? null
             : props.authors
             ? h(PortalChatList, { rows: chatRows.value, paginate })
-            : h(ActivityTimeline, {
-                activities: rows.value,
-                loading: loading.value,
-                paginate,
-              }),
+            : h(
+                ActivityTimeline,
+                {
+                  activities: rows.value,
+                  loading: loading.value,
+                  paginate,
+                },
+                { "item-email": ({ activity }) => emailItem(activity) }
+              ),
         ]
       );
   },

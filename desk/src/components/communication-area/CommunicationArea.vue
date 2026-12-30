@@ -291,7 +291,7 @@ import {
 } from "@framework/ui/components/Composer/index.ts";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { useStorage } from "@vueuse/core";
-import { Avatar, TabButtons } from "frappe-ui";
+import { Avatar, TabButtons, call } from "frappe-ui";
 import { FloatingWindow } from "frappe-ui/experimental";
 import { storeToRefs } from "pinia";
 import {
@@ -311,7 +311,7 @@ import {
   searchRecipients,
   toRecipientList,
 } from "./recipients";
-import PopOutIcon from "./PopOutIcon.vue";
+import PopOutIcon from "@helpdesk/shared/composer/PopOutIcon.vue";
 import { useComposerDrafts } from "./useComposerDrafts";
 import { useComposerSend } from "./useComposerSend";
 import { useComposerWindow } from "./useComposerWindow";
@@ -617,6 +617,21 @@ function resetRecipients() {
   cc.value = [];
   bcc.value = [];
   nameRecipients(to);
+  prefillCc();
+}
+
+// The latest Cc on the ticket, like reply all; a reply picked meanwhile wins.
+// Compares addresses, not arrays: naming the chips swaps in a new To array.
+async function prefillCc() {
+  const emailsOf = () => to.value.map((recipient) => recipient.email).join();
+  const seeded = emailsOf();
+  const latest: string[] = await call(
+    "helpdesk.helpdesk.doctype.hd_ticket.api.get_desk_reply_cc",
+    { name: props.ticketId }
+  );
+  if (!latest.length || cc.value.length || emailsOf() !== seeded) return;
+  cc.value = toRecipientList(latest);
+  nameRecipients(cc);
 }
 resetRecipients();
 
